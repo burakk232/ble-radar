@@ -3,32 +3,64 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Mi Band Radar</title>
+  <title>Mi Band Detay & Titreşim</title>
   <style>
     body { background: #0d1117; color: #58a6ff; font-family: monospace; padding: 16px; margin: 0; }
-    button { width: 100%; padding: 20px; font-size: 18px; background: #238636; color: #fff; border: none; border-radius: 8px; font-weight: bold; }
-    .box { background: #161b22; border: 1px solid #30363d; padding: 14px; margin-top: 14px; border-radius: 8px; line-height: 1.5; }
+    button { width: 100%; padding: 18px; font-size: 16px; background: #238636; color: #fff; border: none; border-radius: 8px; font-weight: bold; margin-bottom: 10px; }
+    .box { background: #161b22; border: 1px solid #30363d; padding: 14px; border-radius: 8px; line-height: 1.6; white-space: pre-wrap; }
   </style>
 </head>
 <body>
-  <button onclick="tara()">CİHAZLARI TARA</button>
-  <div id="durum" class="box">
-    1. Telefonun Bluetooth ve Konum (GPS) ayarını aç.<br>
-    2. Yukarıdaki butona bas.<br>
-    3. Açılan pencerede <b>Mi Smart Band 5</b> veya bilinmeyen cihazları bekle.
-  </div>
+  <button onclick="taraVeOku()">CİHAZI SEÇ VE KİMLİĞİNİ OKU</button>
+  <div id="durum" class="box">Butona basıp çıkan cihazı seç. Xiaomi/Mi Band olup olmadığını ve servislerini okuyacağım.</div>
 
   <script>
-    async function tara() {
+    async function taraVeOku() {
       const durum = document.getElementById('durum');
       try {
-        durum.innerHTML = "Tarama penceresi açılıyor... Evin içinde yürü.";
+        durum.textContent = "Cihaz bekleniyor...";
         const device = await navigator.bluetooth.requestDevice({
-          acceptAllDevices: true
+          acceptAllDevices: true,
+          optionalServices: [
+            0x180a, // Device Information (Üretici/Model)
+            0x180f, // Battery Service (Pil)
+            0x1802, // Immediate Alert (Titreşim / Bul)
+            0xfee0, // Xiaomi / Huami ana servisi
+            0xfee1  // Xiaomi / Huami ikincil servisi
+          ]
         });
-        durum.innerHTML = `<b style="color:#3fb950;">YAKALANDI!</b><br>Ad: ${device.name || 'İsimsiz'}<br>ID: ${device.id}`;
+
+        durum.textContent = `Seçildi: ${device.name || 'İsimsiz'}\nGATT sunucusuna bağlanılıyor...`;
+        const server = await device.gatt.connect();
+        const services = await server.getPrimaryServices();
+        const uuids = services.map(s => s.uuid);
+
+        let bilgi = `BAĞLANDI!\nAd: ${device.name || 'İsimsiz'}\nID: ${device.id}\n\nBulunan Servisler:\n${uuids.join('\n')}`;
+
+        // Xiaomi (0xfee0) kontrolü
+        if (uuids.some(u => u.includes('fee0'))) {
+          bilgi += `\n\n>>> KESİN XIAOMI / MI BAND! <<<`;
+        }
+
+        // Üretici adı okuma (0x180a)
+        try {
+          const info = await server.getPrimaryService(0x180a);
+          const char = await info.getCharacteristic(0x2a29);
+          const val = await char.readValue();
+          bilgi += `\nÜretici: ${new TextDecoder().decode(val)}`;
+        } catch (e) {}
+
+        // Titreşim gönderme denemesi (0x1802 -> 0x2a06)
+        try {
+          const alertSvc = await server.getPrimaryService(0x1802);
+          const alertChar = await alertSvc.getCharacteristic(0x2a06);
+          await alertChar.writeValue(new Uint8Array([0x02])); // Yüksek titreşim
+          bilgi += `\n\nTİTREŞİM KOMUTU GÖNDERİLDİ!`;
+        } catch (e) {}
+
+        durum.textContent = bilgi;
       } catch (err) {
-        durum.innerHTML = `<span style="color:#f85149;">Durum:</span> ${err.message}`;
+        durum.textContent = "Hata/Bilgi: " + err.message;
       }
     }
   </script>
