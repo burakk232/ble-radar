@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BLE Radar</title>
+  <style>
+    body { background: #0d1117; color: #58a6ff; font-family: monospace; padding: 16px; margin: 0; }
+    button { width: 100%; padding: 18px; font-size: 18px; background: #238636; color: #fff; border: none; border-radius: 8px; font-weight: bold; }
+    .card { background: #161b22; border: 1px solid #30363d; padding: 12px; margin-top: 10px; border-radius: 8px; }
+    .hot { border-color: #3fb950; background: #12261e; }
+    .bar { height: 10px; background: #238636; border-radius: 4px; margin-top: 6px; transition: width 0.2s; }
+  </style>
+</head>
+<body>
+  <button id="btn" onclick="baslat()">RADARI BAŞLAT</button>
+  <div id="durum" style="margin-top:10px;color:#8b949e;">Bekleniyor...</div>
+  <div id="liste"></div>
+
+  <script>
+    const cihazlar = {};
+    let audioCtx;
+
+    function bip(rssi) {
+      if (!audioCtx || rssi < -75) return;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.frequency.value = Math.min(1200, Math.max(300, (rssi + 100) * 18));
+      gain.gain.value = 0.08;
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.06);
+    }
+
+    async function baslat() {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const durum = document.getElementById('durum');
+      try {
+        await navigator.bluetooth.requestLEScan({ acceptAllAdvertisements: true });
+        document.getElementById('btn').textContent = "TARANIYOR...";
+        durum.textContent = "Evin içinde yavaşça yürü (Sinyal -50 dBm civarına inince yanındasın)";
+
+        navigator.bluetooth.addEventListener('advertisementreceived', e => {
+          const id = e.device.id;
+          const ad = e.device.name || "İsimsiz Cihaz";
+          cihazlar[id] = { ad, rssi: e.rssi, zaman: Date.now() };
+          if (ad.toLowerCase().includes('mi') || ad.toLowerCase().includes('band') || e.rssi > -68) {
+            bip(e.rssi);
+          }
+          guncelle();
+        });
+      } catch (err) {
+        durum.textContent = "Hata: " + err.message + " (chrome://flags ayarını kontrol et)";
+      }
+    }
+
+    function guncelle() {
+      const simdi = Date.now();
+      const sirali = Object.entries(cihazlar)
+        .filter(([_, v]) => simdi - v.zaman < 15000)
+        .sort((a, b) => b[1].rssi - a[1].rssi);
+
+      document.getElementById('liste').innerHTML = sirali.map(([id, v]) => {
+        const yuzde = Math.min(100, Math.max(5, (v.rssi + 100) * 1.6));
+        const sicak = v.rssi > -62 ? 'hot' : '';
+        return `<div class="card ${sicak}">
+          <div><b>${v.ad}</b> <span style="float:right;color:#3fb950;">${v.rssi} dBm</span></div>
+          <div style="font-size:11px;color:#8b949e;">ID: ${id}</div>
+          <div class="bar" style="width:${yuzde}%"></div>
+        </div>`;
+      }).join('');
+    }
+  </script>
+</body>
+</html>
