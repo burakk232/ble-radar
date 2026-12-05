@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ID Tespit</title>
+  <title>Filtresiz BLE Tarama</title>
   <style>
     body { background: #0d1117; color: #58a6ff; font-family: monospace; padding: 16px; margin: 0; }
     button { width: 100%; padding: 20px; font-size: 18px; background: #238636; color: #fff; border: none; border-radius: 8px; font-weight: bold; }
@@ -11,19 +11,19 @@
   </style>
 </head>
 <body>
-  <button onclick="idOku()">CİHAZ SEÇ VE ID AL</button>
-  <div id="durum" class="box">Listeden birine dokunup Eşleştir de. Bağlanmasa bile ID'sini ekrana yazacağım.</div>
+  <button onclick="tara()">TÜM CİHAZLARI TARA (FİLTRESİZ)</button>
+  <div id="durum" class="box">Kulaklığın kutusunu aç ve yukarıdaki butona bas.</div>
 
   <script>
-    async function idOku() {
+    async function tara() {
       const durum = document.getElementById('durum');
       try {
         const device = await navigator.bluetooth.requestDevice({
-          filters: [{ services: [0xfee0] }, { namePrefix: 'Mi' }]
+          acceptAllDevices: true
         });
-        durum.innerHTML = `Ad: <b>${device.name || 'İsimsiz'}</b><br>ID: <b style="color:#3fb950;">${device.id}</b>`;
+        durum.innerHTML = `Yakalandı: <b>${device.name || 'İsimsiz'}</b><br>ID: <b style="color:#3fb950;">${device.id}</b>`;
       } catch (err) {
-        durum.textContent = "İptal/Hata: " + err.message;
+        durum.textContent = "Durum: " + err.message;
       }
     }
   </script>
